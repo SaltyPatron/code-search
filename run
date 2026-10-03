@@ -1,0 +1,3 @@
+#!/bin/sh
+# code-search MCP server (stdio): semantic search over the Laplace repositories. Qdrant here, models on 192.168.1.146.
+exec uv run --quiet --directory /home/ahart/tools/code-search python server.py "$@"

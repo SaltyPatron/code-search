@@ -1,0 +1,13 @@
+[Unit]
+Description=code-search: reindex Laplace repository files as they change
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ahart/tools/code-search
+ExecStart=/usr/local/bin/uv run --quiet --directory /home/ahart/tools/code-search python codesearch.py watch
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
