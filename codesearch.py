@@ -12,15 +12,26 @@ prose go to separate collections, since the two models' vectors differ in size; 
 """
 import concurrent.futures as cf, hashlib, json, os, sys, time, urllib.error, urllib.request, uuid
 
-ROOTS = ["/repos/src/Laplace", "/repos/src/Laplace-Native", "/repos/src/Laplace-postgres", "/repos/src/Laplace-Engine",
-         "/repos/src/Laplace-Wiki", "/repos/src/Laplace-Operations"]
+# CODESEARCH_ROOTS: roots separated by os.pathsep, each PATH or LABEL=PATH; the label is the repo name a chunk carries and
+# the first part of its path (default: the root's directory name). A root inside another root is indexed under its own label.
+_roots = [r for r in os.environ.get("CODESEARCH_ROOTS", "").split(os.pathsep) if r] or [
+    "/repos/src/Laplace", "/repos/src/Laplace-Native", "/repos/src/Laplace-postgres", "/repos/src/Laplace-Engine",
+    "/repos/src/Laplace-Wiki", "/repos/src/Laplace-Operations"]
+LABELS = {}
+for _r in _roots:
+    _label, _, _path = _r.rpartition("=")
+    _path = os.path.abspath(_path); LABELS[_path] = _label or os.path.basename(_path)
+ROOTS = list(LABELS)
 EMBED_HOST = os.environ.get("CODESEARCH_EMBED_HOST", "http://192.168.1.146")
 KEY = os.environ.get("CODESEARCH_KEY", "Welcome!123")
 QDRANT = os.environ.get("CODESEARCH_QDRANT", "http://localhost:6333")
-CODE = {"collection": "laplace-code", "port": 8711, "dim": 1536,
+CODE = {"collection": os.environ.get("CODESEARCH_CODE_COLLECTION", "laplace-code"), "port": 8711, "dim": 1536,
         "doc": "Candidate code snippet:\n", "query": "Find the most relevant code snippet given the following query:\n"}
-TEXT = {"collection": "laplace-text", "port": 8713, "dim": 1024,
+TEXT = {"collection": os.environ.get("CODESEARCH_TEXT_COLLECTION", "laplace-text"), "port": 8713, "dim": 1024,
         "doc": "", "query": "Instruct: Given a question, retrieve passages that answer it\nQuery: "}
+# CODESEARCH_ALSO_CODE, CODESEARCH_ALSO_TEXT: other collections of the same models a search also asks (comma-separated)
+ALSO = {id(CODE): [c for c in os.environ.get("CODESEARCH_ALSO_CODE", "").split(",") if c],
+        id(TEXT): [c for c in os.environ.get("CODESEARCH_ALSO_TEXT", "").split(",") if c]}
 RERANK_PORT = 8712
 PROSE = {".md", ".txt", ".rst"}
 CODEEXT = {".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".sql", ".in", ".toml", ".tsv", ".sh", ".ps1", ".py", ".ts", ".tsx", ".js",
@@ -86,7 +97,7 @@ def chunks(root, path, kind=None):
     kind = kind or kind_of(path); lines = raw.splitlines()
     if not lines: return []
     toks = line_tokens(kind, raw)
-    rel, out, start = os.path.relpath(path, os.path.dirname(root)), [], 0
+    rel, out, start = rel_of(root, path), [], 0
     budget = BUDGET - len(rel) // 2                                         # the path rides along in the embedded text
     while start < len(lines):
         end, size = start, 0
@@ -98,7 +109,7 @@ def chunks(root, path, kind=None):
             text = "\n".join(lines[start:end])
         if text.strip():
             out.append({"id": str(uuid.uuid5(uuid.NAMESPACE_URL, rel + "\0" + hashlib.sha1(text.encode()).hexdigest())),
-                        "payload": {"repo": os.path.basename(root), "path": rel, "start": start + 1, "end": end, "text": text}})
+                        "payload": {"repo": LABELS[root], "path": rel, "start": start + 1, "end": end, "text": text}})
         if end >= len(lines): break
         start = max(end - OVERLAP, start + 1)
     return out
@@ -106,7 +117,7 @@ def chunks(root, path, kind=None):
 def walk(roots):
     for root in roots:
         for d, dirs, fs in os.walk(root):
-            dirs[:] = [x for x in dirs if x not in SKIP and not x.startswith(".")]
+            dirs[:] = [x for x in dirs if x not in SKIP and not x.startswith(".") and os.path.join(d, x) not in LABELS]   # a nested root is its own
             for f in fs:
                 p = os.path.join(d, f); k = kind_of(p)
                 if k and os.path.getsize(p) <= MAXFILE: yield root, p, k
@@ -120,7 +131,7 @@ def existing(kind, rel):
         ids.update(p["id"] for p in r["points"]); off = r.get("next_page_offset")
         if not off: return ids
 
-STATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state.json")
+STATE = os.environ.get("CODESEARCH_STATE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "state.json")
 
 def load_state():
     try: return json.load(open(STATE))
@@ -148,7 +159,7 @@ def indexable(path):
     k = kind_of(path)
     return (root, path, k) if k and os.path.getsize(path) <= MAXFILE else None
 
-def rel_of(root, path): return os.path.relpath(path, os.path.dirname(root))
+def rel_of(root, path): return LABELS[root] + "/" + os.path.relpath(path, root).replace(os.sep, "/")
 
 def apply(changed, deleted, log=print):
     """Embed what changed files hold now and is not stored; remove what they no longer hold; remove deleted files."""
@@ -225,7 +236,8 @@ def search(query, k=10, scope="all", repo=None):
         v = embed(kind, [kind["query"] + query])[0]
         body = {"vector": v, "limit": k * 3, "with_payload": True}
         if flt: body["filter"] = flt
-        hits += qd(f"/collections/{kind['collection']}/points/search", body, "POST")["result"]
+        for coll in [kind["collection"], *ALSO[id(kind)]]:
+            hits += qd(f"/collections/{coll}/points/search", body, "POST")["result"]
     if not hits: return []
     scores = rerank(query, [h["payload"]["path"] + "\n" + h["payload"]["text"] for h in hits])
     ranked = sorted(range(len(hits)), key=lambda i: -scores.get(i, -1e9))
