@@ -120,7 +120,7 @@ def walk(roots):
             dirs[:] = [x for x in dirs if x not in SKIP and not x.startswith(".") and os.path.join(d, x) not in LABELS]   # a nested root is its own
             for f in fs:
                 p = os.path.join(d, f); k = kind_of(p)
-                if k and os.path.getsize(p) <= MAXFILE: yield root, p, k
+                if k and os.path.isfile(p) and os.path.getsize(p) <= MAXFILE: yield root, p, k   # a link to nowhere (another machine's path) is not a file
 
 def existing(kind, rel):
     ids, off = set(), None
