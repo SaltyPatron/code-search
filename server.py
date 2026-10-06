@@ -13,9 +13,14 @@ import codesearch
 
 server = MCPServer(
     name="code-search",
-    instructions="Semantic search over every Laplace repository (the SaltyPatron/Laplace monorepo, Laplace-Native, "
-                 "Laplace-postgres, Laplace-Engine, Laplace-Wiki, Laplace-Operations): code, SQL, recipes and docs. "
-                 "Use it to find where something is designed or implemented before reading files.",
+    instructions="Semantic search over every Laplace repository: the core (the SaltyPatron/Laplace monorepo, Laplace-Native, "
+                 "Laplace-postgres, Laplace-Engine, Laplace-Wiki, Laplace-Operations) and the rest of the user's Laplace work, "
+                 "which holds much of its context: Laplace-Refactor (generics, reuse, contracts, the clean-machine lifecycle), "
+                 "Laplace-Conventional (training a conventional model on the corpus to compare against), Laplace-Prototype, "
+                 "Laplace-MCP, Laplace-Research, Laplace-Patreon, Laplace-Scratch, Laplace_Hartonomous-Old- and the "
+                 "Laplace_Instances trees, wherever this machine's roots (CODESEARCH_ROOTS) hold them. Code, SQL, recipes and "
+                 "docs. Use it to find where something is designed or implemented before reading files, and search the "
+                 "earlier iterations (repo=Laplace-Refactor, ...) when a question is about design history or reuse.",
 )
 
 
