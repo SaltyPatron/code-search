@@ -25,4 +25,4 @@ Before answering a design question, or editing schema, Engine, recipe or Operati
    conflicts with the monorepo or the user, ask.
 
 The vectors are in Qdrant on this machine (localhost:6333); the embedding and reranking models are served from the
-Windows machine at 192.168.1.146 (`/home/ahart/tools/code-search/codesearch.py` has the details).
+Windows machine at 192.168.1.3 (`/home/ahart/tools/code-search/codesearch.py` has the details).

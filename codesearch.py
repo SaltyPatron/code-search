@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Semantic search over the Laplace repositories, on the local embedding stack.
 
-Embeddings and reranking are the llama.cpp services on 192.168.1.146 (jina-code-embeddings-1.5b :8711, 1536-d, for code;
+Embeddings and reranking are the llama.cpp services on 192.168.1.3 (jina-code-embeddings-1.5b :8711, 1536-d, for code;
 Qwen3-Embedding-0.6B :8713, 1024-d, for prose; Qwen3-Reranker-0.6B :8712). Vectors are in Qdrant on this host. Code and
 prose go to separate collections, since the two models' vectors differ in size; a search asks both and reranks the union.
 
@@ -22,7 +22,7 @@ for _r in _roots:
     _label, _, _path = _r.rpartition("=")
     _path = os.path.abspath(_path); LABELS[_path] = _label or os.path.basename(_path)
 ROOTS = list(LABELS)
-EMBED_HOST = os.environ.get("CODESEARCH_EMBED_HOST", "http://192.168.1.146")
+EMBED_HOST = os.environ.get("CODESEARCH_EMBED_HOST", "http://192.168.1.3")
 KEY = os.environ.get("CODESEARCH_KEY", "Welcome!123")
 QDRANT = os.environ.get("CODESEARCH_QDRANT", "http://localhost:6333")
 CODE = {"collection": os.environ.get("CODESEARCH_CODE_COLLECTION", "laplace-code"), "port": 8711, "dim": 1536,
