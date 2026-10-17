@@ -5,7 +5,7 @@ rem their own collections on hart-server's Qdrant, and a search also asks hart-s
 rem one search covers both. Models are this machine's llama.cpp services.
 rem   run.cmd                                    the MCP server
 rem   run.cmd index ^| watch ^| search QUERY...   codesearch.py's commands, with the same environment
-set "CODESEARCH_ROOTS=Laplace=D:\Repositories\Laplace\monorepo;D:\Repositories\Laplace\Laplace-Engine;D:\Repositories\Laplace\Laplace-Native;D:\Repositories\Laplace\Laplace-postgres;D:\Repositories\Laplace\Laplace-Operations;D:\Repositories\Laplace\Laplace-Wiki;D:\Repositories\Laplace\Laplace-Refactor;D:\Repositories\Laplace\Laplace-MCP;D:\Repositories\Laplace\Laplace-Prototype;D:\Repositories\Laplace\Laplace-Conventional;D:\Repositories\Laplace\Laplace_Hartonomous-Old-;D:\Repositories\Laplace\Laplace-Patreon;D:\Repositories\Laplace\Laplace-Research;D:\Repositories\Laplace\Laplace-Scratch;D:\Repositories\Laplace_Instances\Laplace-Space-Game;D:\Repositories\Laplace_Instances\Laplace_Research"
+set "CODESEARCH_ROOTS=Laplace=E:\Repositories\Laplace\Laplace;E:\Repositories\Laplace\Laplace-Engine;E:\Repositories\Laplace\Laplace-Native;E:\Repositories\Laplace\Laplace-postgres;E:\Repositories\Laplace\Laplace-Operations;E:\Repositories\Laplace\Laplace-Wiki;E:\Repositories\Laplace\Laplace-Refactor;E:\Repositories\Laplace\Laplace-MCP;E:\Repositories\Laplace\Laplace-UCI;E:\Repositories\Laplace\Laplace-Conventional"
 set "CODESEARCH_EMBED_HOST=http://127.0.0.1"
 set "CODESEARCH_QDRANT=http://192.168.1.2:6333"
 set "CODESEARCH_CODE_COLLECTION=laplace-desktop-code"
