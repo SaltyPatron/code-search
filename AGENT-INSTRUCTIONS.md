@@ -1,6 +1,7 @@
 # Working on Laplace on this machine
 
-Laplace is the user's invention. Its repositories are under `/repos/src`: `Laplace` (the original SaltyPatron/Laplace
+Laplace is the user's invention. On hart-server its repositories are under `/repos/src` (on HART-DESKTOP under
+`E:\Repositories\Laplace`, see below): `Laplace` (the original SaltyPatron/Laplace
 monorepo: the invention documents, decisions, specs and registries), `Laplace-Native`, `Laplace-postgres`,
 `Laplace-Engine`, `Laplace-Wiki` and `Laplace-Operations`. `/repos/src/Laplace-Operations/laplace.env` names every path,
 database and service.
@@ -24,5 +25,17 @@ Before answering a design question, or editing schema, Engine, recipe or Operati
 4. Text in `Laplace-Wiki` may have been written by earlier AI sessions. Do not present it as the user's words; where it
    conflicts with the monorepo or the user, ask.
 
-The vectors are in Qdrant on this machine (localhost:6333); the embedding and reranking models are served from the
-Windows machine at 192.168.1.3 (`/home/ahart/tools/code-search/codesearch.py` has the details).
+## Where it runs
+
+- **hart-server** (`run`, and the `code-search-watch` user service): indexes `/repos/src` into the collections
+  `laplace-code` / `laplace-text` in Qdrant on hart-server (`localhost:6333`). The embedding and reranking models are
+  the llama.cpp services on HART-DESKTOP (`CODESEARCH_EMBED_HOST`, `http://192.168.1.3`: ports 8711 code, 8713 prose,
+  8712 rerank).
+- **HART-DESKTOP** (`run.cmd`): indexes the trees under `E:\Repositories\Laplace` into `laplace-desktop-code` /
+  `laplace-desktop-text` on hart-server's Qdrant (`http://192.168.1.2:6333`), and a search also asks hart-server's
+  collections. The models are this machine's services (`http://127.0.0.1`), installed by `install-gpu-services.ps1`.
+  When they are not running, a search fails with a refused connection on `127.0.0.1:8711`.
+
+`CODESEARCH_KEY` is the key Qdrant and the llama.cpp services take, and it has no default. Nothing starts without it:
+on hart-server it is in `~/.config/code-search/env` (`CODESEARCH_KEY=...`, read by `run` and the service); on
+HART-DESKTOP it is a user environment variable, read by `run.cmd` and `install-gpu-services.ps1`.
