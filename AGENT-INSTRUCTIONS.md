@@ -1,6 +1,7 @@
 # Working on Laplace on this machine
 
-Laplace is the user's invention. Its repositories are under `/repos/src`: `Laplace` (the original SaltyPatron/Laplace
+Laplace is the user's invention. On hart-server its repositories are under `/repos/src` (on HART-DESKTOP under
+`E:\Repositories\Laplace`, see below): `Laplace` (the original SaltyPatron/Laplace
 monorepo: the invention documents, decisions, specs and registries), `Laplace-Native`, `Laplace-postgres`,
 `Laplace-Engine`, `Laplace-Wiki` and `Laplace-Operations`. `/repos/src/Laplace-Operations/laplace.env` names every path,
 database and service.
@@ -25,4 +26,9 @@ Before answering a design question, or editing schema, Engine, recipe or Operati
    conflicts with the monorepo or the user, ask.
 
 The vectors are in Qdrant on hart-server (localhost:6333 there); the embedding and reranking models are served from
-HART-DESKTOP at 192.168.1.3. `README.md` has the services, tools and how to register the server.
+HART-DESKTOP at 192.168.1.3. `README.md` has the services, tools and how to register the server. On HART-DESKTOP the
+repositories are under `E:\Repositories\Laplace` (`run.cmd`), and a search fails with a refused connection on
+`127.0.0.1:8711` when the model services are not running.
+
+`CODESEARCH_KEY` (the services' key) has no default and nothing starts without it: on hart-server it is in
+`~/.config/code-search/env`, read by `run` and the service; on HART-DESKTOP it is a user environment variable.

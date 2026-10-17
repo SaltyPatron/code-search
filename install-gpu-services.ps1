@@ -13,12 +13,14 @@ param(
     [string]$LlamaDist = 'D:\Libraries\llama.cpp-dist\889edf43d',
     [string]$NssmExe   = 'D:\NSSM\nssm-2.24\win64\nssm.exe',
     [string]$LogRoot   = 'E:\Data\Laplace\services\llama',
-    [string]$OperatorAccount = 'HART-DESKTOP\ahart'
+    [string]$OperatorAccount = 'HART-DESKTOP\ahart',
+    [string]$Key = $env:CODESEARCH_KEY
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+if (-not $Key) { throw 'CODESEARCH_KEY is not set (or pass -Key): the key the services require, the one code-search sends' }
 $llamaServer = Join-Path $LlamaDist 'llama-server.exe'
 if (-not (Test-Path -LiteralPath $llamaServer)) { throw "Missing llama-server.exe at $llamaServer" }
 if (-not (Test-Path -LiteralPath $NssmExe))     { throw "Missing nssm.exe at $NssmExe" }
@@ -72,7 +74,7 @@ foreach ($name in $services.Keys) {
         & $NssmExe install $name $llamaServer | Out-Null
     }
 
-    $appArgs = "-m `"$($svc.Model)`" --host 0.0.0.0 --port $($svc.Port) --api-key Welcome!123 $($svc.ModeArgs) -ngl 99 -fa on -ctk q8_0 -ctv q8_0 -np 8 -c 8192 -b 1024 -ub 1024 -t 24 -tb 24 --no-webui"
+    $appArgs = "-m `"$($svc.Model)`" --host 0.0.0.0 --port $($svc.Port) --api-key $Key $($svc.ModeArgs) -ngl 99 -fa on -ctk q8_0 -ctv q8_0 -np 8 -c 8192 -b 1024 -ub 1024 -t 24 -tb 24 --no-webui"
 
     & $NssmExe set $name Application $llamaServer | Out-Null
     & $NssmExe set $name AppDirectory $LlamaDist | Out-Null
@@ -96,7 +98,7 @@ foreach ($name in $services.Keys) {
     Write-Host "Started $name on port $($svc.Port)" -ForegroundColor Green
 }
 
-$headers = @{ Authorization = 'Bearer Welcome!123' }
+$headers = @{ Authorization = "Bearer $Key" }
 foreach ($name in $services.Keys) {
     $svc = $services[$name]
     $deadline = (Get-Date).AddSeconds(60)

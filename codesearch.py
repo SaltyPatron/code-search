@@ -23,7 +23,7 @@ for _r in _roots:
     _path = os.path.abspath(_path); LABELS[_path] = _label or os.path.basename(_path)
 ROOTS = list(LABELS)
 EMBED_HOST = os.environ.get("CODESEARCH_EMBED_HOST", "http://192.168.1.3")
-KEY = os.environ.get("CODESEARCH_KEY", "Welcome!123")
+KEY = os.environ.get("CODESEARCH_KEY", "")                            # the services' key (Qdrant api-key, llama.cpp Bearer): the host's, never a default
 QDRANT = os.environ.get("CODESEARCH_QDRANT", "http://localhost:6333")
 CODE = {"collection": os.environ.get("CODESEARCH_CODE_COLLECTION", "laplace-code"), "port": 8711, "dim": 1536,
         "doc": "Candidate code snippet:\n", "query": "Find the most relevant code snippet given the following query:\n"}
@@ -54,15 +54,20 @@ def call(url, body=None, method=None, headers=None, tries=6):
             if attempt == tries - 1: raise
         time.sleep(min(30, 2 ** attempt))
 
+def service_key():
+    """The key Qdrant and the llama.cpp services take. Unset, nothing is asked of them."""
+    if not KEY: raise RuntimeError("CODESEARCH_KEY is not set: the Qdrant and llama.cpp services' key comes from the environment")
+    return KEY
+
 def qd(path, body=None, method=None):
-    return call(QDRANT + path, body, method, {"api-key": KEY})
+    return call(QDRANT + path, body, method, {"api-key": service_key()})
 
 def embed(kind, texts):
-    d = call(f"{EMBED_HOST}:{kind['port']}/v1/embeddings", {"input": texts}, headers={"Authorization": f"Bearer {KEY}"})
+    d = call(f"{EMBED_HOST}:{kind['port']}/v1/embeddings", {"input": texts}, headers={"Authorization": f"Bearer {service_key()}"})
     return [x["embedding"] for x in sorted(d["data"], key=lambda x: x["index"])]
 
 def rerank(query, docs):
-    d = call(f"{EMBED_HOST}:{RERANK_PORT}/v1/rerank", {"query": query, "documents": docs}, headers={"Authorization": f"Bearer {KEY}"})
+    d = call(f"{EMBED_HOST}:{RERANK_PORT}/v1/rerank", {"query": query, "documents": docs}, headers={"Authorization": f"Bearer {service_key()}"})
     return {r["index"]: r["relevance_score"] for r in d["results"]}
 
 def kind_of(path):
@@ -79,7 +84,7 @@ def ensure(kind):
 
 def line_tokens(kind, text):
     """Tokens per line, by the embedding model's own tokenizer (one call per file)."""
-    r = call(f"{EMBED_HOST}:{kind['port']}/tokenize", {"content": text, "with_pieces": True}, headers={"Authorization": f"Bearer {KEY}"})
+    r = call(f"{EMBED_HOST}:{kind['port']}/tokenize", {"content": text, "with_pieces": True}, headers={"Authorization": f"Bearer {service_key()}"})
     counts, n = [], 0
     for t in r["tokens"]:
         n += 1
@@ -250,6 +255,8 @@ def search(query, k=10, scope="all", repo=None):
     return out
 
 if __name__ == "__main__":
+    if sys.argv[1:2] in (["index"], ["files"], ["watch"], ["search"]) and not KEY:
+        sys.exit("CODESEARCH_KEY is not set: the Qdrant and llama.cpp services' key comes from the environment")
     if sys.argv[1:2] == ["index"]:
         args = [a for a in sys.argv[2:] if a != "--force"]
         index(args or ROOTS, force="--force" in sys.argv)

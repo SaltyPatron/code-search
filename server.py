@@ -39,4 +39,6 @@ def reindex(paths: list[str] | None = None) -> str:
 
 
 if __name__ == "__main__":
+    if not codesearch.KEY:
+        raise SystemExit("CODESEARCH_KEY is not set: the Qdrant and llama.cpp services' key comes from the environment")
     server.run("stdio")

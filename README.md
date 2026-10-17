@@ -38,13 +38,13 @@ at `http://192.168.1.3:871x`.
 `run.cmd` indexes the desktop's Laplace checkouts (whatever branch each is on) into the desktop collections and also
 searches hart-server's collections, so one search covers both.
 
-Environment (all optional; `run.cmd` sets the desktop values):
+Environment (`run.cmd` sets the desktop values; every name but `CODESEARCH_KEY` is optional):
 
 | Name | What | Default |
 |---|---|---|
 | `CODESEARCH_ROOTS` | roots separated by the OS path separator, each `PATH` or `LABEL=PATH` | hart-server's `/repos/src` repositories |
 | `CODESEARCH_EMBED_HOST` | scheme and host of the llama.cpp servers | `http://192.168.1.3` |
-| `CODESEARCH_KEY` | bearer key for the llama.cpp servers and `api-key` for Qdrant | the key `install-gpu-services.ps1` configures |
+| `CODESEARCH_KEY` | bearer key for the llama.cpp servers and `api-key` for Qdrant (the one `install-gpu-services.ps1` configures) | none: required. hart-server: `~/.config/code-search/env`; HART-DESKTOP: a user environment variable |
 | `CODESEARCH_QDRANT` | Qdrant URL | `http://localhost:6333` |
 | `CODESEARCH_CODE_COLLECTION`, `CODESEARCH_TEXT_COLLECTION` | collections this host writes | `laplace-code`, `laplace-text` |
 | `CODESEARCH_ALSO_CODE`, `CODESEARCH_ALSO_TEXT` | other collections of the same models a search also reads, comma-separated | none |

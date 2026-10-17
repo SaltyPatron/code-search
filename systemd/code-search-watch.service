@@ -5,6 +5,8 @@ After=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/home/ahart/tools/code-search
+# CODESEARCH_KEY=..., the key Qdrant and the llama.cpp services take; the service does not start without the file
+EnvironmentFile=%h/.config/code-search/env
 ExecStart=/usr/local/bin/uv run --quiet --directory /home/ahart/tools/code-search python codesearch.py watch
 Restart=on-failure
 RestartSec=10
