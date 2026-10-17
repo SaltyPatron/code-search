@@ -24,5 +24,5 @@ Before answering a design question, or editing schema, Engine, recipe or Operati
 4. Text in `Laplace-Wiki` may have been written by earlier AI sessions. Do not present it as the user's words; where it
    conflicts with the monorepo or the user, ask.
 
-The vectors are in Qdrant on this machine (localhost:6333); the embedding and reranking models are served from the
-Windows machine at 192.168.1.3 (`/home/ahart/tools/code-search/codesearch.py` has the details).
+The vectors are in Qdrant on hart-server (localhost:6333 there); the embedding and reranking models are served from
+HART-DESKTOP at 192.168.1.3. `README.md` has the services, tools and how to register the server.
