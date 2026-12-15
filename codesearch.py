@@ -5,33 +5,176 @@ Embeddings and reranking are the llama.cpp services on 192.168.1.3 (jina-code-em
 Qwen3-Embedding-0.6B :8713, 1024-d, for prose; Qwen3-Reranker-0.6B :8712). Vectors are in Qdrant on this host. Code and
 prose go to separate collections, since the two models' vectors differ in size; a search asks both and reranks the union.
 
-  codesearch.py index [--force] [ROOT...]   only files changed since the last index are read (state.json); --force rereads all
-  codesearch.py files PATH...       these files only: reread if changed, removed if deleted
-  codesearch.py watch               reindex files as they change (the code-search-watch user service runs this)
-  codesearch.py search QUERY...     the best chunks across code and prose, reranked, with file and lines
+  codesearch.py [--config FILE] --where     print resolved configuration and exit
+  codesearch.py [--config FILE] index [--force] [ROOT...]   only files changed since the last index are read (state.json); --force rereads all
+  codesearch.py [--config FILE] files PATH...       these files only: reread if changed, removed if deleted
+  codesearch.py [--config FILE] watch               reindex files as they change (the code-search-watch user service runs this)
+  codesearch.py [--config FILE] search QUERY...     the best chunks across code and prose, reranked, with file and lines
 """
 import concurrent.futures as cf, hashlib, json, os, sys, time, urllib.error, urllib.request, uuid
 
-# CODESEARCH_ROOTS: roots separated by os.pathsep, each PATH or LABEL=PATH; the label is the repo name a chunk carries and
-# the first part of its path (default: the root's directory name). A root inside another root is indexed under its own label.
-_roots = [r for r in os.environ.get("CODESEARCH_ROOTS", "").split(os.pathsep) if r] or [
+_DEFAULT_ROOTS = [
     "/repos/src/Laplace", "/repos/src/Laplace-Native", "/repos/src/Laplace-postgres", "/repos/src/Laplace-Engine",
     "/repos/src/Laplace-Wiki", "/repos/src/Laplace-Operations"]
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+CONFIG_SOURCE = "defaults"
+CONFIG_PATH = ""
 LABELS = {}
-for _r in _roots:
-    _label, _, _path = _r.rpartition("=")
-    _path = os.path.abspath(_path); LABELS[_path] = _label or os.path.basename(_path)
-ROOTS = list(LABELS)
-EMBED_HOST = os.environ.get("CODESEARCH_EMBED_HOST", "http://192.168.1.3")
-KEY = os.environ.get("CODESEARCH_KEY", "")                            # the services' key (Qdrant api-key, llama.cpp Bearer): the host's, never a default
-QDRANT = os.environ.get("CODESEARCH_QDRANT", "http://localhost:6333")
-CODE = {"collection": os.environ.get("CODESEARCH_CODE_COLLECTION", "laplace-code"), "port": 8711, "dim": 1536,
+ROOTS = []
+EMBED_HOST = "http://192.168.1.3"
+KEY = ""
+QDRANT = "http://localhost:6333"
+CODE = {"collection": "laplace-code", "port": 8711, "dim": 1536,
         "doc": "Candidate code snippet:\n", "query": "Find the most relevant code snippet given the following query:\n"}
-TEXT = {"collection": os.environ.get("CODESEARCH_TEXT_COLLECTION", "laplace-text"), "port": 8713, "dim": 1024,
+TEXT = {"collection": "laplace-text", "port": 8713, "dim": 1024,
         "doc": "", "query": "Instruct: Given a question, retrieve passages that answer it\nQuery: "}
-# CODESEARCH_ALSO_CODE, CODESEARCH_ALSO_TEXT: other collections of the same models a search also asks (comma-separated)
-ALSO = {id(CODE): [c for c in os.environ.get("CODESEARCH_ALSO_CODE", "").split(",") if c],
-        id(TEXT): [c for c in os.environ.get("CODESEARCH_ALSO_TEXT", "").split(",") if c]}
+ALSO = {id(CODE): [], id(TEXT): []}
+STATE = os.path.join(_SCRIPT_DIR, "state.json")
+
+
+def _discover_config_candidates():
+    candidates = []
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    if xdg:
+        candidates.append(os.path.join(xdg, "laplace", "codesearch.json"))
+    home = os.path.expanduser("~")
+    if home and home != "~":
+        candidates.append(os.path.join(home, ".config", "laplace", "codesearch.json"))
+    appdata = os.environ.get("APPDATA", "").strip()
+    if appdata:
+        candidates.append(os.path.join(appdata, "Laplace", "codesearch.json"))
+    candidates.append(os.path.join(_SCRIPT_DIR, "codesearch.json"))
+    return candidates
+
+
+def _parse_roots(raw):
+    labels = {}
+    if isinstance(raw, dict):
+        for label, path in raw.items():
+            if path:
+                labels[os.path.abspath(str(path))] = str(label)
+        return labels
+    for item in raw:
+        item = str(item).strip()
+        if not item:
+            continue
+        label, _, path = item.rpartition("=")
+        path = os.path.abspath(path)
+        labels[path] = label or os.path.basename(path)
+    return labels
+
+
+def load_config(explicit_path=None):
+    """Load configuration with precedence: explicit --config / CODESEARCH_CONFIG > env > auto-discovered JSON > defaults."""
+    global CONFIG_SOURCE, CONFIG_PATH, LABELS, ROOTS, EMBED_HOST, KEY, QDRANT, STATE
+    cfg = {}
+    explicit = False
+    src = "defaults"
+    cfg_path = ""
+
+    chosen = explicit_path or os.environ.get("CODESEARCH_CONFIG", "").strip() or None
+    if chosen:
+        full = os.path.abspath(chosen)
+        if not os.path.isfile(full):
+            raise FileNotFoundError(f"code-search configuration file not found: {full}")
+        with open(full, encoding="utf-8") as f:
+            cfg = json.load(f)
+        if not isinstance(cfg, dict):
+            raise ValueError(f"code-search configuration must be a JSON object: {full}")
+        explicit = True
+        src = "cli" if explicit_path else "CODESEARCH_CONFIG"
+        cfg_path = full
+    else:
+        for cand in _discover_config_candidates():
+            if os.path.isfile(cand):
+                with open(cand, encoding="utf-8") as f:
+                    data = json.load(f)
+                if not isinstance(data, dict):
+                    raise ValueError(f"code-search configuration must be a JSON object: {cand}")
+                cfg = data
+                src = "codesearch.json"
+                cfg_path = os.path.abspath(cand)
+                break
+
+    def pick(cfg_key, env_key, default):
+        cfg_val = cfg.get(cfg_key)
+        env_val = os.environ.get(env_key)
+        if explicit and cfg_val is not None and cfg_val != "":
+            return cfg_val
+        if env_val is not None and env_val != "":
+            return env_val
+        if cfg_val is not None and cfg_val != "":
+            return cfg_val
+        return default
+
+    env_roots = [r for r in os.environ.get("CODESEARCH_ROOTS", "").split(os.pathsep) if r]
+    cfg_roots = cfg.get("roots")
+    if explicit and cfg_roots:
+        LABELS = _parse_roots(cfg_roots)
+    elif env_roots:
+        LABELS = _parse_roots(env_roots)
+    elif cfg_roots:
+        LABELS = _parse_roots(cfg_roots)
+    else:
+        LABELS = _parse_roots(_DEFAULT_ROOTS)
+    ROOTS = list(LABELS)
+
+    EMBED_HOST = str(pick("embed_host", "CODESEARCH_EMBED_HOST", "http://192.168.1.3"))
+    QDRANT = str(pick("qdrant", "CODESEARCH_QDRANT", "http://localhost:6333"))
+    CODE["collection"] = str(pick("code_collection", "CODESEARCH_CODE_COLLECTION", "laplace-code"))
+    TEXT["collection"] = str(pick("text_collection", "CODESEARCH_TEXT_COLLECTION", "laplace-text"))
+
+    def pick_list(cfg_key, env_key):
+        cfg_val = cfg.get(cfg_key)
+        env_val = os.environ.get(env_key, "")
+        if explicit and cfg_val:
+            return [str(x).strip() for x in (cfg_val if isinstance(cfg_val, list) else str(cfg_val).split(",")) if str(x).strip()]
+        if env_val:
+            return [c.strip() for c in env_val.split(",") if c.strip()]
+        if cfg_val:
+            return [str(x).strip() for x in (cfg_val if isinstance(cfg_val, list) else str(cfg_val).split(",")) if str(x).strip()]
+        return []
+
+    ALSO[id(CODE)] = pick_list("also_code", "CODESEARCH_ALSO_CODE")
+    ALSO[id(TEXT)] = pick_list("also_text", "CODESEARCH_ALSO_TEXT")
+
+    key_val = pick("key", "CODESEARCH_KEY", "")
+    if not key_val:
+        key_file = cfg.get("key_file") or os.environ.get("CODESEARCH_KEY_FILE")
+        if key_file:
+            kf = os.path.abspath(os.path.expanduser(str(key_file)))
+            if os.path.isfile(kf):
+                with open(kf, encoding="utf-8") as f:
+                    key_val = f.read().strip()
+    KEY = str(key_val or "")
+
+    state_val = pick("state", "CODESEARCH_STATE", "")
+    STATE = os.path.abspath(str(state_val)) if state_val else os.path.join(_SCRIPT_DIR, "state.json")
+    CONFIG_SOURCE = src
+    CONFIG_PATH = cfg_path
+
+
+def where_info():
+    return {
+        "implementation": "code-search",
+        "config_source": CONFIG_SOURCE,
+        "configuration": CONFIG_PATH,
+        "embed_host": EMBED_HOST,
+        "qdrant": QDRANT,
+        "key_configured": bool(KEY),
+        "collections": {
+            "code": CODE["collection"],
+            "text": TEXT["collection"],
+            "also_code": ALSO[id(CODE)],
+            "also_text": ALSO[id(TEXT)],
+        },
+        "roots": [{"label": lbl, "path": path} for path, lbl in LABELS.items()],
+        "state": STATE,
+    }
+
+
+load_config()
 RERANK_PORT = 8712
 PROSE = {".md", ".txt", ".rst"}
 CODEEXT = {".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".sql", ".in", ".toml", ".tsv", ".sh", ".ps1", ".py", ".ts", ".tsx", ".js",
@@ -136,8 +279,6 @@ def existing(kind, rel):
         ids.update(p["id"] for p in r["points"]); off = r.get("next_page_offset")
         if not off: return ids
 
-STATE = os.environ.get("CODESEARCH_STATE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "state.json")
-
 def load_state():
     try: return json.load(open(STATE))
     except (OSError, ValueError): return {}
@@ -194,8 +335,10 @@ def apply(changed, deleted, log=print):
     summary = f"{len(changed)} files changed, {len(deleted)} deleted; {done} chunks embedded, {sum(map(len, stale.values()))} stale chunks removed"
     log(summary); return summary
 
-def index(roots=ROOTS, force=False, log=print):
+def index(roots=None, force=False, log=print):
     """Only files whose size, time or content changed since the last index are read; deleted files are removed."""
+    if roots is None:
+        roots = ROOTS
     st = load_state(); now = {}; changed = []
     for root, path, k in walk(roots):
         s = os.stat(path); rec = st.get(path)
@@ -255,17 +398,39 @@ def search(query, k=10, scope="all", repo=None):
     return out
 
 if __name__ == "__main__":
-    if sys.argv[1:2] in (["index"], ["files"], ["watch"], ["search"]) and not KEY:
-        sys.exit("CODESEARCH_KEY is not set: the Qdrant and llama.cpp services' key comes from the environment")
-    if sys.argv[1:2] == ["index"]:
-        args = [a for a in sys.argv[2:] if a != "--force"]
-        index(args or ROOTS, force="--force" in sys.argv)
-    elif sys.argv[1:2] == ["files"]:
-        index_paths(sys.argv[2:])
-    elif sys.argv[1:2] == ["watch"]:
+    argv = sys.argv[1:]
+    cfg_arg = None
+    show_where = False
+    while argv:
+        if argv[0] in ("--config", "-C"):
+            if len(argv) < 2:
+                sys.exit(f"error: {argv[0]} requires a file path")
+            cfg_arg = argv[1]
+            argv = argv[2:]
+        elif argv[0] == "--where":
+            show_where = True
+            argv = argv[1:]
+        else:
+            break
+    if cfg_arg:
+        try:
+            load_config(cfg_arg)
+        except Exception as e:
+            sys.exit(f"error: {e}")
+    if show_where:
+        print(json.dumps(where_info(), indent=2))
+        sys.exit(0)
+    if argv[:1] in (["index"], ["files"], ["watch"], ["search"]) and not KEY:
+        sys.exit("CODESEARCH_KEY is not set (configure key/key_file in codesearch.json or set CODESEARCH_KEY)")
+    if argv[:1] == ["index"]:
+        args = [a for a in argv[1:] if a != "--force"]
+        index(args or ROOTS, force="--force" in argv)
+    elif argv[:1] == ["files"]:
+        index_paths(argv[1:])
+    elif argv[:1] == ["watch"]:
         watch()
-    elif sys.argv[1:2] == ["search"]:
-        for h in search(" ".join(sys.argv[2:])):
+    elif argv[:1] == ["search"]:
+        for h in search(" ".join(argv[1:])):
             print(f"{h['score']:.3f}  {h['path']}:{h['start']}-{h['end']}")
             print("        " + h["text"][:400].replace("\n", "\n        "))
     else:

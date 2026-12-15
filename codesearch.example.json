@@ -1,0 +1,19 @@
+{
+  "embed_host": "http://127.0.0.1",
+  "qdrant": "http://192.168.1.2:6333",
+  "key_file": "~/.config/code-search/key",
+  "code_collection": "laplace-desktop-code",
+  "text_collection": "laplace-desktop-text",
+  "also_code": ["laplace-code"],
+  "also_text": ["laplace-text"],
+  "state": "state-hart-desktop.json",
+  "roots": {
+    "Laplace": "E:/Repositories/Laplace/Laplace",
+    "Laplace-Engine": "E:/Repositories/Laplace/Laplace-Engine",
+    "Laplace-Native": "E:/Repositories/Laplace/Laplace-Native",
+    "Laplace-postgres": "E:/Repositories/Laplace/Laplace-postgres",
+    "Laplace-Operations": "E:/Repositories/Laplace/Laplace-Operations",
+    "Laplace-MCP": "E:/Repositories/Laplace/Laplace-MCP",
+    "Laplace-UCI": "E:/Repositories/Laplace/Laplace-UCI"
+  }
+}

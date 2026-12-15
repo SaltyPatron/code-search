@@ -3,3 +3,4 @@ __pycache__/
 state.json
 index.log
 state-*.json
+codesearch.json

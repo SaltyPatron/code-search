@@ -5,6 +5,8 @@ Vectors live in Qdrant on this host; embeddings and reranking are the llama.cpp 
 
   claude mcp add --scope user code-search -- uv run --directory /home/ahart/tools/code-search python server.py
 """
+import json
+import sys
 from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
@@ -39,6 +41,25 @@ def reindex(paths: list[str] | None = None) -> str:
 
 
 if __name__ == "__main__":
+    argv = sys.argv[1:]
+    cfg_arg = None
+    show_where = False
+    while argv:
+        if argv[0] in ("--config", "-C"):
+            if len(argv) < 2:
+                raise SystemExit(f"error: {argv[0]} requires a file path")
+            cfg_arg = argv[1]
+            argv = argv[2:]
+        elif argv[0] == "--where":
+            show_where = True
+            argv = argv[1:]
+        else:
+            break
+    if cfg_arg:
+        codesearch.load_config(cfg_arg)
+    if show_where:
+        print(json.dumps(codesearch.where_info(), indent=2))
+        raise SystemExit(0)
     if not codesearch.KEY:
-        raise SystemExit("CODESEARCH_KEY is not set: the Qdrant and llama.cpp services' key comes from the environment")
+        raise SystemExit("CODESEARCH_KEY is not set (configure key/key_file in codesearch.json or set CODESEARCH_KEY)")
     server.run("stdio")
